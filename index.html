@@ -1,67 +1,136 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Audio Visualizer</title>
+    <meta charset="UTF-8">
+    <title>Audio Visualizer</title>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            background-color: black;
+            color: white;
+            font-family: sans-serif;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 0 10px 0;
+            box-sizing: border-box;
+        }
+        .header-box {
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            background-color: rgba(255, 255, 255, 0.08);
+            padding: 15px 40px;
+            border-radius: 12px;
+            font-size: 36px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+        .bottom-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            max-width: 1000px;
+            margin-bottom: 100px;
+        }
+        .controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+    </style>
 </head>
 <body>
-  <input type="file" id="file" accept="audio/*">
-  <audio id="audio" controls></audio>
-  <canvas id="canvas" width="800" height="300"></canvas>
+    <div class="header-box">Audio Visualizer</div>
 
-  <script>
-    const file = document.getElementById("file"); // file uploader
-    const audio = document.getElementById("audio"); // audio player
-    const canvas = document.getElementById("canvas"); // the tag we draw our visualizer to
-    const ctx = canvas.getContext("2d"); // draw the canvas
+    <div class="bottom-group">
+        <canvas id="canvas" width="900" height="320"></canvas>
+        <div class="controls">
+            <input type="file" id="file" accept="audio/*">
+            <audio id="audio" controls></audio>
+        </div>
+    </div>
 
-    file.onchange = () => { //makes the function run whenever you upload a file
-      if (!file.files.length) return; // onlly run if a file is uploaded
-      if (audio.src) URL.revokeObjectURL(audio.src); // clean up old audio memory
-      audio.src = URL.createObjectURL(file.files[0]); //turn the audio into data
-    };
+    <script>
+        const file = document.getElementById("file"); // file uploader
+        const audio = document.getElementById("audio"); // audio player
+        const canvas = document.getElementById("canvas"); // the tag we draw our visualizer to
+        const ctx = canvas.getContext("2d"); // draw the canvas
 
-    let audioCtx; // lets us interact with the browsers audio
-    let analyser; // the audio analyser
-    let data; // frequency data
-    let animationId; // tracks the animation loop
+        file.onchange = () => { //makes the function run whenever you upload a file
+            if (!file.files.length) return; // onlly run if a file is uploaded
+            if (audio.src) URL.revokeObjectURL(audio.src); // clean up old audio memory
+            audio.src = URL.createObjectURL(file.files[0]); //turn the audio into data
+        };
 
-    audio.onplay = () => { // upon playing the song
-      if (!audioCtx) { // make sure everything is only installed once
-        audioCtx = new AudioContext(); // browser audio connection
-        const source = audioCtx.createMediaElementSource(audio); // audio source
-        analyser = audioCtx.createAnalyser();
-        source.connect(analyser); //connect analyser to the audio
-        analyser.connect(audioCtx.destination); // send to your speakers
-        analyser.fftSize = 128; // fast fourier transform size, the math lets this happen
-        data = new Uint8Array(analyser.frequencyBinCount); // array of frequencies
-        console.log(data);
-      }
-      audioCtx.resume();
-      cancelAnimationFrame(animationId); // prevent duplicate loops on re-play
-      draw();
-    };
+        let audioCtx; // lets us interact with the browsers audio
+        let analyser; // the audio analyser
+        let data; // frequency data
+        let animationId; // tracks the animation loop
 
-    audio.onpause = () => { // stop drawing when paused
-      cancelAnimationFrame(animationId);
-    };
+        audio.onplay = () => { // upon playing the song
+            if (!audioCtx) { // make sure everything is only installed once
+                audioCtx = new AudioContext(); // browser audio connection
+                const source = audioCtx.createMediaElementSource(audio); // audio source
+                analyser = audioCtx.createAnalyser();
+                source.connect(analyser); //connect analyser to the audio
+                analyser.connect(audioCtx.destination); // send to your speakers
+                analyser.fftSize = 256; // fast fourier transform size, the math lets this happen
+                analyser.smoothingTimeConstant = 0.8
+                data = new Uint8Array(analyser.frequencyBinCount); // array of frequencies
+                console.log(data);
+            }
+            audioCtx.resume();
+            cancelAnimationFrame(animationId); // prevent duplicate loops on re-play
+            draw();
+        };
 
-    function draw() { // def fuc called 'draw'
-      analyser.getByteFrequencyData(data);
-      ctx.clearRect(0, 0, canvas.width, canvas.height); // clear any other rectangles
-      const barWidth = canvas.width / data.length; // width of each bar
-      for (let i = 0; i < data.length; i++) { //loop through all frequencies
-        const height = (data[i] / 255) * canvas.height;
-        ctx.fillStyle = `hsl(${i / data.length * 360 + 5}, 80%, 60%)`;
-        ctx.fillRect(
-          i * barWidth,
-          canvas.height - height,
-          barWidth - 1,
-          height
-        ); // create one bar
-      }
-      animationId = requestAnimationFrame(draw);
-    }
-  </script>
+        audio.onpause = () => { // stop drawing when paused
+            cancelAnimationFrame(animationId);
+        };
+
+        function draw() { // def fuc called 'draw'
+            analyser.getByteFrequencyData(data);
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // clear any other rectangles
+
+            const usableBins = Math.floor(data.length * 0.75);
+            const centerX = canvas.width / 2;
+            const groundY = canvas.height * 0.65;
+            const barWidth = (canvas.width / 2) / usableBins; // width of each bar
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+            ctx.fillRect(0, groundY - 0.5, canvas.width, 1);
+
+            for (let i = 0; i < usableBins; i++) { //loop through all frequencies
+                const value = data[i] / 255;
+                const upHeight = value * (groundY - 10);
+                const downHeight = value * (canvas.height - groundY - 5);
+
+                const rightX = centerX + i * barWidth;
+                const leftX = centerX - (i + 1) * barWidth;
+
+                ctx.fillStyle = `hsl(${i / usableBins * 360 + 5}, 80%, 60%)`;
+                ctx.fillRect(rightX, groundY - upHeight, barWidth - 0.5, upHeight); // create one bar
+                ctx.fillRect(leftX, groundY - upHeight, barWidth - 0.5, upHeight);
+
+                ctx.fillStyle = `hsla(${i / usableBins * 360 + 5}, 80%, 60%, 0.45)`;
+                ctx.fillRect(rightX, groundY, barWidth - 0.5, downHeight);
+                ctx.fillRect(leftX, groundY, barWidth - 0.5, downHeight);
+            }
+
+            animationId = requestAnimationFrame(draw);
+        }
+    </script>
 </body>
 </html>
